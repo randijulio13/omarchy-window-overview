@@ -25,6 +25,11 @@ Item {
 
   // What was last asked for. The shell reads it to tell open from closed.
   property bool opened: false
+
+  // The wallpaper link changes when the background or theme changes, so it is
+  // read again on every open; the query only defeats the image cache.
+  property string wallpaperUrl: ""
+  onOpenedChanged: if (opened) wallpaperUrl = "file://" + Quickshell.env("HOME") + "/.local/state/omarchy/current/background?" + Date.now()
   // Opened with Alt+Tab: most recently used first, no search.
   property bool switching: false
   // Letting go of Alt picks the selected window.
@@ -321,9 +326,21 @@ Item {
     shown: root.opened && root.revealed
     WlrLayershell.namespace: "window-overview"
 
+    // Backdrop: the current wallpaper, with the plain shade only as a fallback
+    // while it loads or when the background is a video.
     Rectangle {
       anchors.fill: parent
       color: root.shade
+    }
+
+    Image {
+      anchors.fill: parent
+      source: root.wallpaperUrl
+      fillMode: Image.PreserveAspectCrop
+      cache: false
+      asynchronous: false
+      sourceSize: Qt.size(Math.ceil(width * panel.screen.devicePixelRatio), Math.ceil(height * panel.screen.devicePixelRatio))
+      visible: status === Image.Ready
     }
 
     MouseArea {
