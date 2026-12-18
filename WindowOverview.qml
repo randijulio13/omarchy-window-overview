@@ -1,5 +1,6 @@
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Widgets
 import QtQuick
@@ -26,10 +27,23 @@ Item {
   // What was last asked for. The shell reads it to tell open from closed.
   property bool opened: false
 
-  // The wallpaper link changes when the background or theme changes, so it is
-  // read again on every open; the query only defeats the image cache.
-  property string wallpaperUrl: ""
-  onOpenedChanged: if (opened) wallpaperUrl = "file://" + Quickshell.env("HOME") + "/.local/state/omarchy/current/background?" + Date.now()
+  // The wallpaper behind the overview. The link is resolved on every open (it
+  // changes with the background or theme); the image itself is decoded once in
+  // the background and kept, so opening stays instant.
+  property string wallpaperPath: ""
+  onOpenedChanged: if (opened) wallpaperProbe.running = true
+
+  Process {
+    id: wallpaperProbe
+    command: ["readlink", "-f", Quickshell.env("HOME") + "/.local/state/omarchy/current/background"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var path = String(text || "").trim()
+        if (path && path !== root.wallpaperPath) root.wallpaperPath = path
+      }
+    }
+  }
+
   // Opened with Alt+Tab: most recently used first, no search.
   property bool switching: false
   // Letting go of Alt picks the selected window.
@@ -283,7 +297,7 @@ Item {
     root.recent = seeded
   }
 
-  Component.onCompleted: Hyprland.refreshToplevels()
+  Component.onCompleted: { Hyprland.refreshToplevels(); wallpaperProbe.running = true }
 
   Timer {
     interval: 500
@@ -335,12 +349,18 @@ Item {
 
     Image {
       anchors.fill: parent
-      source: root.wallpaperUrl
+      source: root.wallpaperPath ? "file://" + root.wallpaperPath : ""
       fillMode: Image.PreserveAspectCrop
-      cache: false
-      asynchronous: false
+      asynchronous: true
+      retainWhileLoading: true
       sourceSize: Qt.size(Math.ceil(width * panel.screen.devicePixelRatio), Math.ceil(height * panel.screen.devicePixelRatio))
       visible: status === Image.Ready
+    }
+
+    // Dims the wallpaper so window titles stay readable on bright ones.
+    Rectangle {
+      anchors.fill: parent
+      color: Qt.rgba(root.shade.r, root.shade.g, root.shade.b, 0.55)
     }
 
     MouseArea {
